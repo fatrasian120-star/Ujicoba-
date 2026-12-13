@@ -1,0 +1,60 @@
+name: render-adegan
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "stills = 3 foto cek, video = 10 detik penuh"
+        type: choice
+        options: [stills, video]
+        default: stills
+      res:
+        description: "lebar video"
+        type: choice
+        options: ["720", "1080"]
+        default: "720"
+
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(inputs.mode == 'stills' && '[0]' || '[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]') }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Pasang pustaka sistem
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libegl1 libxkbcommon0 libsm6
+      - name: Pasang Blender
+        run: pip install bpy==4.5.13
+      - name: Render
+        run: python scene.py --mode ${{ inputs.mode }} --res ${{ inputs.res }} --shard ${{ strategy.job-index }} --shards ${{ strategy.job-total }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frame-${{ strategy.job-index }}
+          path: out/*.png
+
+  gabung:
+    needs: render
+    if: inputs.mode == 'video'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: frame-*
+          merge-multiple: true
+          path: out
+      - name: Gabung jadi MP4
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg
+          test "$(ls out/*.png | wc -l)" -eq 300
+          ffmpeg -framerate 30 -i out/f%04d.png -c:v libx264 -crf 18 -pix_fmt yuv420p video.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: video-jadi
+          path: video.mp4
