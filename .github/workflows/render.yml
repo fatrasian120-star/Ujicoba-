@@ -1,9 +1,9 @@
-name: render-adegan
+name: render-kuntilanak-drakor
 on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "stills = 8 foto cek (satu per adegan), video = 20 detik penuh"
+        description: "stills = 14 foto (2 per adegan), video = render penuh"
         type: choice
         options: [stills, video]
         default: stills
@@ -12,6 +12,10 @@ on:
         type: choice
         options: ["720", "1080"]
         default: "720"
+      samples:
+        description: "sampel Cycles (32 cukup untuk uji, turunkan ke 20 kalau kepanjangan)"
+        type: string
+        default: "32"
 
 jobs:
   render:
@@ -33,7 +37,7 @@ jobs:
       - name: Pasang Blender
         run: pip install bpy==4.5.13
       - name: Render
-        run: python scene.py --mode ${{ inputs.mode }} --res ${{ inputs.res }} --shard ${{ strategy.job-index }} --shards ${{ strategy.job-total }}
+        run: python scene.py --mode ${{ inputs.mode }} --res ${{ inputs.res }} --samples ${{ inputs.samples }} --shard ${{ strategy.job-index }} --shards ${{ strategy.job-total }}
       - uses: actions/upload-artifact@v4
         with:
           name: frame-${{ strategy.job-index }}
@@ -44,16 +48,19 @@ jobs:
     if: inputs.mode == 'video'
     runs-on: ubuntu-24.04
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           pattern: frame-*
           merge-multiple: true
           path: out
-      - name: Gabung jadi MP4
+      - name: Gabung jadi MP4 (tanpa suara)
         run: |
           sudo apt-get update && sudo apt-get install -y ffmpeg
-          test "$(ls out/*.png | wc -l)" -eq 600
-          ffmpeg -framerate 30 -i out/f%04d.png -c:v libx264 -crf 18 -pix_fmt yuv420p video.mp4
+          read N FPS <<< "$(python3 scene.py --info)"
+          echo "target: $N frame, $FPS fps"
+          test "$(ls out/f*.png | wc -l)" -eq "$N"
+          ffmpeg -framerate "$FPS" -i out/f%04d.png -c:v libx264 -crf 18 -pix_fmt yuv420p video.mp4
       - uses: actions/upload-artifact@v4
         with:
           name: video-jadi
