@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "stills = 3 foto cek, video = 10 detik penuh"
+        description: "stills = 11 foto cek, video = 35 detik penuh"
         type: choice
         options: [stills, video]
         default: stills
@@ -44,6 +44,7 @@ jobs:
     if: inputs.mode == 'video'
     runs-on: ubuntu-24.04
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           pattern: frame-*
@@ -52,8 +53,8 @@ jobs:
       - name: Gabung jadi MP4
         run: |
           sudo apt-get update && sudo apt-get install -y ffmpeg
-          test "$(ls out/*.png | wc -l)" -eq 300
-          ffmpeg -framerate 30 -i out/f%04d.png -c:v libx264 -crf 18 -pix_fmt yuv420p video.mp4
+          test "$(ls out/*.png | wc -l)" -eq 1050
+          ffmpeg -framerate 30 -i out/f%04d.png -i audio.mp3 -map 0:v -map 1:a -c:a aac -b:a 192k -shortest -c:v libx264 -crf 18 -pix_fmt yuv420p video.mp4
       - uses: actions/upload-artifact@v4
         with:
           name: video-jadi
