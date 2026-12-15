@@ -1,4 +1,4 @@
-"""Pasar malam: Rahasia Lempar Gelang (35 dtk, 9:16). Blender (bpy 4.5) + Cycles CPU."""
+"""PR yang Ketinggalan (56 dtk, 9:16), kamera kontinu. Blender (bpy 4.5) + Cycles CPU."""
 import argparse, math, os, random
 import bpy
 from mathutils import Vector, Quaternion
@@ -28,6 +28,7 @@ def mat(name, c1, c2=None, scale=5.0, rough=0.8, bump=0.0, metal=0.0, emit=0.0):
     m = bpy.data.materials.new(name); m.use_nodes = True
     N, L = m.node_tree.nodes, m.node_tree.links
     p = N["Principled BSDF"]
+    m.diffuse_color = lin(c2 or c1)
     p.inputs["Base Color"].default_value = lin(c1)
     p.inputs["Roughness"].default_value = rough
     p.inputs["Metallic"].default_value = metal
@@ -63,6 +64,7 @@ def flat(h):
     m = bpy.data.materials.new(key); m.use_nodes = True
     N, L = m.node_tree.nodes, m.node_tree.links
     N.remove(N["Principled BSDF"])
+    m.diffuse_color = lin(h)
     e = N.new("ShaderNodeEmission"); e.inputs["Color"].default_value = lin(h)
     L.new(e.outputs[0], N["Material Output"].inputs["Surface"])
     return m
@@ -127,147 +129,6 @@ def lampu(loc, warna, energi, radius=.15):
     l.shadow_soft_size = radius
     return obj("l", l, loc)
 
-# ---------- tanah ----------
-tanah = mat("tanah", "3a2e28", "64503f", 3.0, .45, .7)
-obj("lantai", mesh("lantai", [(-60,-30,0), (60,-30,0), (60,90,0), (-60,90,0)], [(0,1,2,3)], tanah))
-batu = [mat(f"batu{i}", c, rough=.4) for i, c in enumerate(["6b6058", "8a7a66", "4c4440"])]
-for _ in range(700):
-    bola((random.uniform(-4, 4), random.uniform(-6, 4), 0), random.uniform(.012, .045),
-         random.choice(batu), (1, 1, .4), 8)
-
-# ---------- stan lempar gelang ----------
-kayu = mat("kayu", "6b3f22", "b4773f", 9, .6, .5)
-merah = mat("merah", "c32320", rough=.6)
-krem = mat("krem", "f5e2b8", rough=.6)
-biru = mat("biru", "1d4f8f", "2a6ab5", 12, .7, .3)
-for x in (-2.15, 2.15):
-    for y in (.75, 3.8):
-        box(x, y, 1.7, .13, .13, 3.4, kayu, .02)
-box(0, 3.9, .65, 4.3, .06, 1.3, biru)                      # dinding rendah, pasar terlihat
-for i in range(12):                                        # atap bergaris + rumbai
-    x = -2.2 + i*.4 + .2; m = merah if i % 2 == 0 else krem
-    box(x, 2.3, 3.45, .4, 3.4, .1, m)
-    bola((x, .6, 3.4), .2, m, (1, .25, 1))
-box(0, .62, 3.9, 3.3, .1, .62, mat("papan", "7a1512", rough=.5), .05)
-tulis("LEMPAR GELANG", (0, .55, 3.9), .33, "ffd84d", 0)
-for x in (-1.5, 1.5):
-    box(x, .65, 3.55, .08, .08, .2, kayu)
-# papan harga, digantung dengan tali supaya tidak melayang
-for x in (.3, 1.2):
-    box(x, 1.2, 3.27, .015, .015, .3, krem)
-box(.75, 1.22, 2.9, 1.2, .07, .46, mat("kuning", "f2b714", rough=.5), .04)
-tulis("Rp5.000\n3 GELANG", (.75, 1.17, 2.9), .18, "2a1206")
-# pagar pembatas rendah
-box(0, .8, .56, 4.3, .12, .09, kayu, .02)
-for i in range(12):
-    box(-2.1 + i*.38, .8, .27, .07, .07, .54, kayu, .012)
-# meja hadiah
-box(0, 2.3, .26, 3.9, 2.3, .52, merah, .02)
-box(0, 2.3, .535, 3.95, 2.35, .03, mat("taplak", "1f7a4d", "27915c", 30, .9))
-
-# ---------- hadiah ----------
-warna = [mat(f"h{i}", c, rough=.35) for i, c in enumerate(["e4572e", "2e86de", "8e44ad", "16a085", "f39c12", "e84393"])]
-alas = mat("alas", "d8b27a", "b98d55", 25, .6, .3)
-HERO = Vector((0, 1.35, .55))
-for iy, y in enumerate((1.85, 2.3, 2.75)):
-    for ix in range(8):
-        x = -1.65 + ix*.45 + (iy % 2)*.1
-        box(x, y, .6, .22, .22, .1, alas, .012)
-        m = random.choice(warna)
-        if (ix + iy) % 2:
-            box(x, y, .76, .13, .1, .22, m, .025)
-        else:
-            bola((x, y, .71), .07, m); bola((x, y, .82), .045, m)
-            bola((x, y, .89), .025, krem)
-# alas utama (sisi .26, hampir sebesar gelang) dan sabun
-box(HERO.x, HERO.y, .60, .26, .26, .10, alas, .008)
-sabun_m = mat("sabun", "18a558", rough=.3)
-box(HERO.x, HERO.y, .70, .17, .10, .10, sabun_m, .02)
-tulis("SABUN\nCOLEK", (HERO.x, HERO.y - .052, .70), .032, "ffffff")
-
-tulis("SABUN\nCOLEK", (HERO.x, HERO.y, .752), .034, "ffffff").rotation_euler.x = 0
-
-# boneka raksasa
-bulu = mat("bulu", "a9672f", "d18f4c", 45, 1.0, 1.0)
-muda = mat("moncong", "f0d2a4", rough=.9)
-hitam = mat("hitam", "120d0a", rough=.25)
-bx, by = 1.0, 3.15
-bola((bx, by, 1.15), .55, bulu, (1, .85, 1.1))
-bola((bx, by-.05, 2.02), .43, bulu)
-for s in (-1, 1):
-    bola((bx + s*.33, by, 2.38), .16, bulu)
-    bola((bx + s*.33, by-.11, 2.38), .085, muda, (1, .5, 1))
-    bola((bx + s*.55, by-.15, 1.35), .17, bulu, (1, 1, 1.7)).rotation_euler.y = -s*.6
-    bola((bx + s*.34, by-.42, .72), .22, bulu)
-    bola((bx + s*.34, by-.62, .72), .12, muda, (1, .4, 1))
-    bola((bx + s*.15, by-.44, 2.1), .05, hitam)
-bola((bx, by-.4, 1.93), .17, muda, (1, .7, .8))
-bola((bx, by-.53, 1.99), .055, hitam)
-for s in (-1, 1):
-    bola((bx + s*.13, by-.5, 1.62), .12, merah, (1.2, .5, .75))
-bola((bx, by-.54, 1.62), .06, merah)
-
-# ---------- suasana pasar malam ----------
-def pijar(c):
-    return mat("pijar_" + c, c, emit=6.0)
-bohlam = [pijar(c) for c in ["ffcf6b", "ff6b5e", "6bd5ff", "8dff8a"]]
-def untaian(p0, p1, n, turun, r=.045):
-    p0, p1 = Vector(p0), Vector(p1)
-    for i in range(n + 1):
-        t = i/n; p = p0.lerp(p1, t); p.z -= math.sin(t*math.pi)*turun
-        bola(p, r, bohlam[0] if i % 3 else bohlam[(i//3) % 4], n=10)
-untaian((-2.2, .6, 3.35), (2.2, .6, 3.35), 22, .14)
-untaian((-7, 4, 4.6), (-2.2, .7, 3.4), 24, .5)
-untaian((2.2, .7, 3.4), (7, 5, 4.6), 24, .5)
-untaian((-9, 9, 4.8), (9, 9, 4.8), 50, .9, .06)
-
-tiang = mat("besi", "55606e", rough=.35, metal=.8)
-def batang(p0, p1, t, m):
-    p0, p1 = Vector(p0), Vector(p1); d = p1 - p0
-    o = box(0, 0, 0, t, t, d.length, m)
-    o.location = (p0 + p1)/2; o.rotation_euler = d.to_track_quat("Z", "Y").to_euler()
-    return o
-pusat = Vector((-6.5, 26, 6.2))                             # bianglala
-tepi = [pusat + Vector((math.cos(i/16*6.283)*5, 0, math.sin(i/16*6.283)*5)) for i in range(16)]
-for i, p in enumerate(tepi):
-    batang(pusat, p, .07, tiang); batang(p, tepi[(i+1) % 16], .09, tiang)
-    box(p.x, p.y, p.z - .45, .7, .5, .55, warna[i % 6], .1)
-    for k in range(5):
-        bola(pusat.lerp(p, (k+1)/5) + Vector((0, -.1, 0)), .11, bohlam[i % 4], n=8)
-for s in (-1, 1):
-    batang(pusat, (pusat.x + s*3, pusat.y, 0), .22, tiang)
-for x, y, c in [(-5.2, 8, 1), (-8.5, 15, 3), (5.2, 9, 4), (7.5, 17, 0), (2.5, 22, 2), (11, 28, 5), (-13, 30, 4)]:
-    box(x, y, 1.0, 2.4, 1.8, 2.0, warna[c], .05)
-    for i in range(6):
-        box(x - 1.15 + i*.46, y, 2.2, .46, 2.1, .25, merah if i % 2 else krem, .08)
-    untaian((x-1.3, y-1.1, 2.05), (x+1.3, y-1.1, 2.05), 10, .12, .05)
-    lampu((x, y-1.4, 1.8), "ffb45c", 60)
-for _ in range(45):                                         # pengunjung jauh (siluet)
-    x, y = random.choice([-1, 1])*random.uniform(3.4, 11), random.uniform(6, 24)
-    box(x, y, .65, .34, .2, 1.0, hitam, .12); bola((x, y, 1.35), .2, hitam, n=10)
-
-# ---------- langit malam dan cahaya ----------
-w = bpy.data.worlds.new("malam"); S.world = w; w.use_nodes = True
-N, L = w.node_tree.nodes, w.node_tree.links
-tc = N.new("ShaderNodeTexCoord")
-sep = N.new("ShaderNodeSeparateXYZ"); L.new(tc.outputs["Generated"], sep.inputs[0])
-g = N.new("ShaderNodeValToRGB"); e = g.color_ramp.elements
-e[0].position, e[0].color = 0.0, lin("5a3a72")
-e[1].position, e[1].color = 0.5, lin("0b1440")
-L.new(sep.outputs["Z"], g.inputs["Fac"])
-L.new(g.outputs["Color"], N["Background"].inputs["Color"])
-N["Background"].inputs["Strength"].default_value = .8
-for _ in range(220):
-    bola((random.uniform(-70, 70), 95, random.uniform(5, 75)), random.uniform(.05, .13), pijar("dfe8ff"), n=6)
-bola((13, 90, 36), 2.6, mat("bulan", "fff1c9", emit=2.0))
-for x in (-1.3, 0, 1.3):
-    lampu((x, 1.7, 3.05), "ffc77a", 55)
-lampu((-2.2, -2.6, 3.0), "ffe2bd", 110, .8)
-lampu((2.6, -1.0, 2.2), "7aa8ff", 60, .5)
-bulan_l = bpy.data.lights.new("s", "SUN"); bulan_l.energy = .5; bulan_l.color = (.45, .55, 1.0)
-obj("s", bulan_l).rotation_euler = (math.radians(50), 0, math.radians(30))
-
-# ---------- karakter 2D ----------
 INK = "15110f"
 def poli(pts, c, lapis, parent):
     v = [(x, -lapis*.0022, z) for x, z in pts]
@@ -318,8 +179,6 @@ def orang(nama, baju, peci=False, kumis=False, kerudung=None, topi=None, rambut=
     r = obj(nama, None)
     HZ = 1.29
     for s in (-1, 1):                                   # kaki lidi melengkung
-        lengkung((s*.07, .55), (s*.15, .34), (s*.11, .04), .062, "cfc6da", 0, r)
-        lengkung((s*.11, .04), (s*.14, .025), (s*.2, .028), .068, "cfc6da", 0, r)
         lengkung((s*.07, .55), (s*.15, .34), (s*.11, .04), .036, INK, 1, r)
         lengkung((s*.11, .04), (s*.14, .025), (s*.2, .028), .042, INK, 2, r)
     # rambut / kerudung di belakang kepala
@@ -389,354 +248,386 @@ def orang(nama, baju, peci=False, kumis=False, kerudung=None, topi=None, rambut=
     bayang = bola((0, 0, .004), .27, flat("17100d"), (1, .55, .01))
     return dict(r=r, tangan=tangan, mata=mata, alis=alis, mulut=mulut, senyum=senyum, belo=belo, keringat=keringat, bayang=bayang)
 
-dimas = orang("dimas", "1f9d8f", topi="e8a92c")
-abang = orang("abang", "d9542b", peci=True, kumis=True, rambut="2b1a12")
+# ========== DUNIA: kelas, pintu, halaman, gerbang ==========
+CAT = ["e63946", "ffb703", "3a86ff", "2ec27e", "9b5de5", "ff7b00", "00bbf9", "f15bb5"]
+M = [mat("w" + c, c, rough=.6) for c in CAT]
+def W(c): return mat("c" + c, c, rough=.7)
+kayu, kayu_t, putih, hitam, krem = W("b8793f"), W("8a5528"), W("f4f1ea"), W("1c1a22"), W("f6e3b4")
+hijau_p, biru_l, abu, daun1, daun2 = W("1f5c46"), W("9fd0ee"), W("9aa0a8"), W("3f9b3a"), W("63bd45")
 
-# gelang yang dilempar, gelang di tangan, sabun di tangan
-gm = mat("gelang", "ff2d55", rough=.25, emit=.35)
-gelang = cincin(.21, .02, gm)
-stok = [cincin(.12, .014, gm) for _ in range(3)]
-pegang = obj("pegang", None)
-for o in (box(0, 0, 0, .34, .14, .22, sabun_m, .035), tulis("SABUN\nCOLEK", (0, -.075, 0), .062, "ffffff")):
-    o.parent = pegang
+def datar(x0, x1, y0, y1, z, m):
+    return obj("d", mesh("d", [(x0,y0,z), (x1,y0,z), (x1,y1,z), (x0,y1,z)], [(0,1,2,3)], m))
+def sg(pts, m):
+    return obj("s", mesh("s", pts, [tuple(range(len(pts)))], m))
+def grup(nama, loc, buat):
+    g_ = obj(nama, None, loc); lama = set(S.collection.objects)
+    buat()
+    for o in set(S.collection.objects) - lama:
+        if o.parent is None and o is not g_: o.parent = g_
+    return g_
 
-# ========== DETAIL: benda sederhana, banyak, dan bergerak ==========
-CAT = ["ff4d6d", "ffb703", "3a86ff", "2ec27e", "9b5de5", "ff7b00", "00bbf9", "f15bb5"]
-M = [mat("w" + c, c, rough=.55) for c in CAT]
-_cache = {}
-def bulir(loc, r, m, sc=(1, 1, 1)):          # bola hemat memori
-    k = (r, m.name)
-    if k not in _cache:
-        o = bola(loc, r, m, sc, 12); _cache[k] = o.data; return o
-    o = obj("b", _cache[k], loc); o.scale = sc
+# ---------- kelas ----------
+for i in range(10):                                    # lantai kotak-kotak
+    for j in range(12):
+        datar(-5+i, -4+i, -7+j, -6+j, 0, W("d9b98a") if (i+j) % 2 else W("cfa972"))
+box(0, 5.1, 1.9, 10.2, .2, 3.8, W("f3d98b"))
+box(0, 4.98, .55, 10.1, .06, 1.1, W("e07a3f"))
+box(-5.1, -1, 1.9, .2, 12.2, 3.8, W("f3d98b"))
+box(-4.98, -1, .55, .06, 12, 1.1, W("e07a3f"))
+box(5.1, 3.2, 1.9, .2, 3.8, 3.8, W("f3d98b"))          # dinding kanan hanya sebagian: jalan kamera
+for y in (-3.6, -.6, 2.4):                             # jendela dan tirai
+    box(-4.96, y, 2.15, .06, 1.9, 1.5, biru_l); box(-4.92, y, 2.15, .05, .08, 1.5, putih)
+    box(-4.92, y, 2.15, .05, 1.9, .08, putih)
+    for k in (-1, 1): box(-4.86, y + k*1.05, 2.15, .08, .3, 1.7, M[3], .05)
+    bola((-4.9, y-.4, 2.5), .22, putih, (.1, 1.6, .7))
+# plafon, balok, dan lampu neon (tidak menghalangi cahaya matahari)
+plafon = mat("plafon", "f6f1e4", emit=.18)
+def atap(x, y, z, sx, sy, sz, m):
+    o = box(x, y, z, sx, sy, sz, m); o.visible_shadow = False
     return o
+atap(0, -1, 3.92, 10.4, 12.4, .1, plafon)
+for y in (-4.6, -1.6, 1.4, 4.4):
+    atap(0, y, 3.82, 10.2, .14, .1, kayu)
+neon = mat("neon", "fffbe8", emit=2.5)
+for x in (-2.8, 0, 2.8):
+    for y in (-3.1, -.1, 2.9):
+        atap(x, y, 3.83, 1.3, .3, .06, abu); atap(x, y, 3.79, 1.2, .2, .03, neon)
 
-def boneka_kecil(x, y, z, m, s=1.0):
-    bulir((x, y, z + .08*s), .08*s, m); bulir((x, y - .01, z + .2*s), .065*s, m)
-    for k in (-1, 1):
-        bulir((x + k*.05*s, y, z + .26*s), .028*s, m)
-        bulir((x + k*.022*s, y - .07*s, z + .21*s), .009*s, hitam)
+# papan tulis
+box(.3, 4.93, 2.05, 4.3, .08, 1.75, kayu_t, .02); box(.3, 4.87, 2.05, 4.05, .05, 1.55, hijau_p)
+tulis("MATEMATIKA", (.3, 4.82, 2.55), .3, "f4f1ea", 0)
+tulis("Kumpulkan PR hari ini!", (.3, 4.82, 2.1), .21, "ffe066", 0)
+tulis("7 x 8 = ?     12 : 4 = ?", (.3, 4.82, 1.7), .17, "bfe8ff", 0)
+for i in range(6): box(-1.2 + i*.16, 4.82, 1.24, .1, .05, .03, M[i])
+# poster, jam, kalender, rak buku, bola dunia
+for i, (x, t_) in enumerate([(-4.3, "A B C"), (-3.3, "1 2 3"), (-2.45, "PANCA\nSILA"), (4.3, "JADWAL")]):
+    box(x, 4.95, 2.2 + (i % 2)*.15, .8, .05, 1.0, M[(i*2+1) % 8], .02); box(x, 4.91, 2.2 + (i % 2)*.15, .66, .03, .84, putih)
+    tulis(t_, (x, 4.88, 2.3 + (i % 2)*.15), .16, "1c1a22", 0)
+    for k in range(3): box(x, 4.89, 1.95 + (i % 2)*.15 + k*.08, .5, .02, .025, M[(i+k) % 8])
+for z in (.35, .85, 1.35):
+    box(3.9, 4.7, z, 1.7, .45, .05, kayu)
+    x = 3.12
+    while x < 4.65:
+        lb, tg = random.uniform(.07, .12), random.uniform(.26, .4)
+        box(x, 4.66, z + tg/2 + .02, lb, .3, tg, random.choice(M), .008); x += lb + .012
+bola((3.55, 4.6, 1.62), .2, M[2]); bola((3.5, 4.45, 1.66), .09, daun2, (1, .5, 1))
+for k in range(26):                                    # bendera gantung
+    x = -4.9 + k*.39; z = 3.45 - math.sin(k/25*math.pi)*.3
+    sg([(x-.14, 4.8, z), (x+.14, 4.8, z), (x, 4.8, z-.26)], M[k % 8])
+kipas = []
+for x in (-2.2, 2.4):
+    box(x, 2.6, 3.55, .08, .08, .7, abu)
+    kipas.append(grup("kipas", (x, 2.6, 3.15), lambda: [box(0, 0, 0, 1.5, .18, .04, M[2], .02), box(0, 0, 0, .18, 1.5, .04, M[2], .02), bola((0, 0, 0), .14, abu)]))
 
-# rak hadiah di kiri dan kanan stan (tengah dibiarkan terbuka)
-for sisi in (-1, 1):
-    for z in (1.15, 1.65, 2.15, 2.65):
-        cx = sisi*1.68
-        box(cx, 3.72, z, .9, .3, .04, kayu)
-        for i in range(4):
-            x = cx - .33 + i*.22; j = random.randrange(4); m = random.choice(M)
-            if j == 0: boneka_kecil(x, 3.66, z + .02, m)
-            elif j == 1: box(x, 3.66, z + .14, .15, .13, .24, m, .02); box(x, 3.59, z + .14, .1, .01, .08, krem)
-            elif j == 2: bulir((x, 3.66, z + .12), .1, m); bulir((x, 3.57, z + .15), .025, krem)
-            else: box(x, 3.66, z + .1, .09, .09, .17, m, .03); box(x, 3.66, z + .22, .04, .04, .07, krem)
-# boneka menggantung dari atap
-gantung = []
-for i, x in enumerate((-1.85, -1.45, 1.45, 1.85)):
-    g_ = obj("gantung", None, (x, 1.5, 3.35))
-    sebelum = set(S.collection.objects)
-    box(0, 0, -.14, .012, .012, .28, krem); boneka_kecil(0, 0, -.55, M[i*2], 1.15)
-    for o in set(S.collection.objects) - sebelum: o.parent = g_
-    gantung.append(g_)
-# rumbai segitiga, label, dan pernak-pernik meja
-def segitiga(x, y, z, m, l=.09, t=.16):
-    return obj("sg", mesh("sg", [(x-l, y, z), (x+l, y, z), (x, y, z-t)], [(0, 1, 2)], m))
-for i in range(22):
-    segitiga(-2.0 + i*.19, .72, .52, M[i % 8])
-for i in range(16):
-    box(-1.9 + i*.25, 1.2, .565, .1, .07, .012, M[(i*3) % 8])
-for x in (-1.75, 1.9):
-    box(x, .45, .18, .45, .4, .36, kayu, .02)
-    for k in range(9):
-        cincin_ = cincin(.11, .014, M[k % 8]); cincin_.location = (x, .45, .38 + k*.028)
+# meja murid
+def meja(x, y, isi=True):
+    box(x, y, .62, 1.0, .6, .08, kayu, .02); box(x, y - .27, .45, .9, .03, .22, kayu_t)
+    for i in (-.44, .44):
+        for j in (-.24, .24): box(x+i, y+j, .3, .06, .06, .6, abu)
+    if isi:
+        box(x - .25, y, .675, .26, .2, .03, random.choice(M)); box(x + .25, y - .05, .67, .22, .03, .025, M[1])
+        box(x + .3, y + .12, .72, .09, .09, .12, random.choice(M), .02)
+    box(x + .52, y + .1, .38, .14, .3, .36, random.choice(M), .05)
+DIMAS, BU, RIO, IBU = Vector((.55, 0, 0)), Vector((-1.35, 1.25, 0)), Vector((1.85, .25, 0)), Vector((13, 2.0, 0))
+meja(.55, -.55, False); meja(1.85, -.4); meja(-4.0, -2.2); meja(3.8, -2.4)
+for y in (1.7, 3.2):
+    for x in (-.1, 1.35, 2.8, 4.1): meja(x, y)
+meja(-3.9, 1.0)
+# meja guru
+box(-3.0, 2.3, .4, 1.4, .7, .8, kayu_t, .03); box(-3.0, 2.3, .83, 1.5, .8, .06, kayu, .02)
+for i in range(5): box(-3.4, 2.3, .89 + i*.04, .4 - i*.02, .3, .035, M[(i*3) % 8])
+bola((-2.65, 2.2, .97), .12, M[0]); box(-2.65, 2.2, 1.11, .02, .02, .08, kayu_t)
+box(-2.95, 2.45, .97, .14, .14, .2, M[6], .03)
+for k in range(3): box(-2.99 + k*.05, 2.45, 1.13, .02, .02, .2, M[k])
+# tanaman, sapu, tempat sampah, sampah kertas
+for x, y in [(-4.6, 4.5), (4.6, 1.6), (-4.6, -5.0)]:
+    box(x, y, .22, .4, .4, .44, M[5], .08)
+    for i in range(9): bola((x + random.uniform(-.2, .2), y + random.uniform(-.15, .15), .55 + random.uniform(0, .35)), .16, daun1 if i % 2 else daun2, n=10)
+box(2.2, 4.8, .7, .05, .05, 1.3, kayu); box(2.2, 4.8, .12, .35, .1, .24, M[1], .02)
+box(-4.6, 3.6, .25, .36, .36, .5, M[2], .08)
+for i in range(70):
+    box(random.uniform(-4.6, 4.6), random.uniform(-5, 4.4), .006, .08, .05, .006, putih if i % 2 else M[i % 8])
 
-# untaian bendera warna-warni melintang
-for y, z, lebar in [(.4, 4.55, 4), (5.5, 4.2, 7), (10, 5.2, 10)]:
-    for i in range(int(lebar*5)):
-        x = -lebar + i*.4; t_ = (x + lebar)/(2*lebar)
-        segitiga(x, y, z - math.sin(t_*math.pi)*.45, M[i % 8], .13, .26)
-# lampion bergoyang
-lampion = []
-for i, x in enumerate((-4.2, -3.1, -1.6, -.5, .6, 1.7, 3.0, 4.3)):
-    mm = mat("lp" + CAT[i], CAT[i], emit=1.6)
-    o = obj("lp", None, (x, 5.2, 3.9))
-    for d in (bulir((0, 0, -.35), .19, mm, (1, 1, .85)), box(0, 0, -.16, .1, .1, .05, hitam),
-              box(0, 0, -.55, .1, .1, .05, hitam), box(0, 0, -.68, .02, .02, .22, M[1])):
-        d.parent = o
-    lampion.append(o)
+# murid
+dasar = dict(baju="f4f1ea")
+def murid(nama, x, y, i):
+    o = orang(nama, "f4f1ea", kerudung="f4f1ea" if i % 3 == 0 else None,
+              topi="e63946" if i % 4 == 2 else None, rambut=["6b4226", "2b1a12", "8a4b1f"][i % 3])
+    return o, x, y, i
+kelas = [murid("m%d" % i, x, y, i) for i, (x, y) in enumerate(
+    [(-.1, 2.1), (1.35, 2.1), (2.8, 2.1), (4.1, 2.1), (-.1, 3.6), (2.8, 3.6), (4.1, 3.6), (-3.9, 1.4)])]
 
-# warung kanan-kiri lengkap dengan dagangan dan uap
-uap = []
-def warung(x, y, nama, c):
-    box(x, y, .5, 1.9, .8, 1.0, M[c], .06)
-    for k in (-1, 1):
-        box(x + k*.9, y, 1.35, .07, .07, 1.7, kayu)
-        cincin_ = cincin(.2, .035, hitam); cincin_.location = (x + k*.65, y - .44, .22); cincin_.rotation_euler.x = math.pi/2
+def dasi(o, c="e63946"):
+    r = o["r"]
+    poli([(-.03, .9), (.03, .9), (.045, .7), (0, .64), (-.045, .7)], c, 15, r)
+def rok(o, c, motif=None):
+    r = o["r"]
+    bentuk([(-.2, .56), (.2, .56), (.34, .14), (-.34, .14)], c, 9, r)
+    if motif:
+        for x, z in [(-.2, .22), (0, .27), (.2, .2), (-.1, .42), (.12, .4), (-.12, .7), (.1, .62), (0, .5), (.14, .82), (-.16, .85)]:
+            bulat(x, z, .028, .028, motif, 14, r, 0); bulat(x, z, .01, .01, "fbfaf6", 16, r, 0)
+
+dimas = orang("dimas", "f4f1ea", topi="e63946", rambut="2b1a12"); dasi(dimas)
+rio = orang("rio", "f4f1ea", rambut="8a4b1f"); dasi(rio)
+bu = orang("bu", "6a3d9a", kerudung="2a9d8f"); rok(bu, "3d2b56")
+for s in (-1, 1):                                      # kacamata
+    q = oval(s*.135, 1.255, .095, .085, 20)
+    for a_, b_ in zip(q, q[1:] + q[:1]): garis(a_, b_, .016, "8a5528", 29, bu["r"])
+garis((-.04, 1.27), (.04, 1.27), .016, "8a5528", 29, bu["r"])
+ibu = orang("ibu", "f15bb5", rambut="2b1a12"); rok(ibu, "f15bb5", "ffb703")
+bentuk(lembut([(-.44, 1.46), (-.4, 1.75), (-.18, 1.9), (.18, 1.9), (.4, 1.75), (.44, 1.46), (.2, 1.52), (-.2, 1.52)], 2), "3a86ff", 31, ibu["r"])
+garis((-.4, 1.46), (-.2, .94), .028, INK, 33, ibu["r"]); garis((.4, 1.46), (.2, .94), .028, INK, 33, ibu["r"])
+bentuk([(-.06, 1.6), (.06, 1.6), (.06, 1.86), (-.06, 1.86)], "f4f1ea", 34, ibu["r"], .012)
+
+# ---------- barang cerita ----------
+tas = grup("tas", (.3, -.62, .66), lambda: [box(0, 0, .17, .42, .24, .34, M[2], .08), box(0, -.13, .12, .28, .04, .16, M[6], .03), box(0, 0, .36, .2, .04, .06, hitam, .02)])
+botol = grup("botol", (0, 0, -5), lambda: [box(0, 0, 0, .12, .12, .3, M[6], .05), box(0, 0, .18, .07, .07, .06, M[0], .02)])
+bekal = grup("bekal", (0, 0, -5), lambda: [box(0, 0, 0, .3, .2, .14, M[1], .05), box(0, -.11, 0, .12, .02, .08, M[0])])
+kaus = grup("kaus", (0, 0, -5), lambda: [box(0, 0, .06, .1, .05, .24, putih, .04), box(.07, 0, -.07, .2, .05, .11, putih, .04), box(0, -.03, .15, .11, .02, .03, M[0]), box(0, -.03, .1, .11, .02, .02, M[2])])
+def buku_buat():
+    box(0, 0, 0, .28, .05, .34, M[0], .012); box(0, -.03, .06, .2, .01, .08, putih)
+    tulis("PR", (0, -.038, .06), .065, "1c1a22", 0)
+buku_ibu = grup("bukuibu", (0, 0, -5), buku_buat)
+buku_bu = grup("bukubu", (0, 0, -5), buku_buat)
+hp = grup("hp", (0, 0, -5), lambda: [box(0, 0, 0, .12, .05, .22, hitam, .03), box(0, -.03, 0, .09, .01, .16, biru_l)])
+
+def gelembung(isi, lebar, tinggi, latar):
+    def buat():
+        bola((0, .03, 0), .5, W("1c1a22"), (lebar*1.04, .1, tinggi*1.07))
+        bola((0, -.03, 0), .5, latar, (lebar, .1, tinggi))
+        for k, (x, z, r) in enumerate([(-.2, -tinggi*.56, .09), (-.3, -tinggi*.72, .055)]): bola((x, 0, z), r, latar)
+        isi()
+    return grup("gelembung", (0, 0, -5), buat)
+def isi_malam():
+    bola((.3, -.12, .2), .1, W("fff1c9"))
+    for x, z in [(-.35, .22), (-.15, .3), (.08, .27), (.42, -.02)]: bola((x, -.11, z), .022, putih, n=8)
+    tulis("23.00", (-.18, -.14, .06), .2, "ffe066", 0)
+    box(.05, -.11, -.2, .7, .04, .05, kayu); box(-.05, -.12, -.14, .24, .03, .06, putih)
+    box(.28, -.12, -.1, .03, .03, .16, abu); bola((.28, -.12, .0), .08, M[1], (1, .5, .6))
+malam = gelembung(isi_malam, 1.25, .85, W("243a73"))
+lapor = gelembung(lambda: tulis("Bu, anterin\nbuku PR-ku!", (0, -.12, 0), .14, "1c1a22", 0), 1.2, .6, putih)
+tanya = gelembung(lambda: tulis("?!", (0, -.12, 0), .34, "e63946", 0), .55, .5, putih)
+teriak = gelembung(lambda: tulis("DIMAS!\nINI BUKUNYA,\nSAYANG!", (0, -.12, 0), .155, "e63946", 0), 1.35, .8, W("ffe066"))
+
+# jam menempel di dinding belakang
+JX, JZ = 3.3, 2.5
+bola((JX, 4.96, JZ), .46, hitam, (1, .14, 1)); bola((JX, 4.91, JZ), .41, putih, (1, .12, 1))
+for k in range(12):
+    a_ = k/12*6.283; box(JX + .32*math.sin(a_), 4.85, JZ + .32*math.cos(a_), .03, .02, .03, hitam)
+jarum_p = grup("jp", (JX, 4.83, JZ), lambda: box(0, 0, .14, .035, .02, .28, M[0]))
+jarum_j = grup("jj", (JX, 4.82, JZ), lambda: box(0, 0, .09, .05, .02, .18, hitam))
+
+# ---------- halaman dan gerbang ----------
+datar(5.0, 26, -14, 9, -.005, W("b9b2a6"))
+datar(-30, 40, -30, 40, -.02, W("7fae55"))
+for i in range(5): box(8.0 + i*.55, -1.5, .004, .45, .45, .006, putih)
+box(12, 8.6, 2.2, 13, .6, 4.4, W("f6e3b4")); box(12, 8.25, 4.55, 13.6, .5, .4, W("c0392b"), .05)
+box(12, 8.2, 2.25, 13.2, .25, .14, W("c0392b"))
+tulis("SD HARAPAN JAYA", (12, 8.0, 4.55), .32, "f4f1ea", 0)
+jendela = []
+for z in (1.35, 3.25):
     for i in range(8):
-        xx = x - .91 + i*.26
-        box(xx, y, 2.3, .26, 1.15, .1, krem if i % 2 else M[c])
-        bulir((xx, y - .57, 2.24), .13, krem if i % 2 else M[c], (1, .3, 1))
-    box(x, y - .6, 2.6, 1.6, .06, .4, mat("sg_w", "2a1a4a"), .04)
-    tulis(nama, (x, y - .65, 2.6), .22, "ffe066", 0)
-    for i in range(7):
-        xx = x - .72 + i*.24
-        box(xx, y - .25, 1.14, .1, .1, .2 + (i % 3)*.05, M[(i + c + 1) % 8], .03)
-        bulir((xx, y + .05, 1.08), .09, M[(i + c + 3) % 8], (1, 1, .7))
-    for i in range(5):
-        uap.append((bulir((x + .5, y, 1.3), .09, mat("uap", "e8e4f0")), x + .5 + random.uniform(-.1, .1), y, i/5))
-    lampu((x, y - .9, 2.0), "ffc27a", 45)
-warung(-3.5, 3.4, "BAKSO", 0)
-warung(3.5, 3.6, "ES TEH", 2)
-warung(-3.0, 8.0, "MARTABAK", 5)
-warung(3.2, 8.8, "ARUM MANIS", 7)
+        x = 6.5 + i*1.57
+        box(x, 8.27, z, 1.05, .06, 1.1, kayu_t); box(x, 8.22, z, .92, .05, .97, W("35507a"))
+        o = orang("j%d%d" % (i, int(z)), "f4f1ea", kerudung="f4f1ea" if i % 3 == 1 else None, rambut=["6b4226", "2b1a12"][i % 2])
+        jendela.append((o, x, z - 1.28, i))
+# gerbang
+for x in (11.4, 14.6):
+    box(x, 2.9, 1.25, .5, .5, 2.5, W("c0392b"), .06); bola((x, 2.9, 2.68), .22, W("ffb703"))
+box(13, 2.9, 2.95, 3.9, .18, .5, W("1f5c46"), .06)
+tulis("GERBANG SEKOLAH", (13, 2.78, 2.95), .24, "ffe066", 0)
+for sisi in (-1, 1):
+    for i in range(12):
+        x = 13 + sisi*(1.95 + i*.36)
+        box(x, 2.9, .7, .07, .07, 1.4, hitam); bola((x, 2.9, 1.45), .065, W("ffb703"), n=8)
+    box(13 + sisi*3.93, 2.9, 1.0, 4.0, .05, .07, hitam)
+# motor ibu
+def roda(x, y): o = cincin(.19, .06, hitam); o.location = (x, y, .24); o.rotation_euler.x = math.pi/2
+roda(13.75, 2.15); roda(14.55, 2.15)
+box(14.15, 2.15, .45, .75, .24, .24, M[0], .09); box(14.02, 2.15, .61, .42, .2, .1, hitam, .04)
+box(14.5, 2.15, .7, .07, .07, .48, hitam); box(14.5, 2.15, .95, .06, .42, .05, hitam); bola((14.6, 2.15, .76), .09, W("fff1c9"))
+# pohon, semak, bunga, bangku, sepeda, bola, tiang bendera
+for x, y, s_ in [(7.0, 5.5, 1.0), (18.5, 4.0, 1.2), (21, 8, 1.3), (-9, 9, 1.4), (6.4, -9, .9), (19, -6, 1.1)]:
+    box(x, y, 1.0*s_, .3*s_, .3*s_, 2.0*s_, kayu_t, .08)
+    for i in range(16): bola((x + random.uniform(-.9, .9)*s_, y + random.uniform(-.6, .6)*s_, (2.3 + random.uniform(-.35, .7))*s_), .5*s_, daun1 if i % 2 else daun2, n=12)
+for i in range(70):
+    x = 6 + i*.2; y = 7.6 + random.uniform(-.15, .15)
+    bola((x, y, .18), .2, daun1 if i % 2 else daun2, n=8); bola((x, y - .18, .28), .06, M[i % 8], n=8)
+for x, y in [(8.2, 3.6), (17.0, 1.0)]:
+    box(x, y, .42, 1.3, .4, .08, kayu, .02); box(x, y + .2, .75, 1.3, .06, .3, kayu, .02)
+    for k in (-.55, .55): box(x + k, y, .2, .08, .35, .4, abu)
+box(9.6, 5.2, 1.9, .09, .09, 3.8, abu); bola((9.6, 5.2, 3.85), .1, W("ffb703"))
+bendera = [box(9.85 + i*.3, 5.2, 3.5, .31, .03, .55, M[0]) for i in range(4)]
+bendera_p = [box(9.85 + i*.3, 5.2, 3.1, .31, .03, .25, putih) for i in range(4)]
+bola_m = bola((9.5, .5, .2), .2, M[5])
+awan = [grup("awan", (x, 20, z), lambda: [bola((k*.9, 0, (k % 2)*.35), .8, putih, (1.3, .6, .8), 12) for k in range(4)]) for x, z in [(-8, 9), (6, 11), (18, 10), (28, 8)]]
+burung = [grup("burung", (0, 0, -5), lambda: [sg([(0, 0, 0), (-.28, 0, .14), (-.1, 0, -.02)], hitam), sg([(0, 0, 0), (.28, 0, .14), (.1, 0, -.02)], hitam)]) for _ in range(5)]
+pesawat = grup("pesawat", (0, 0, -5), lambda: [sg([(.25, 0, 0), (-.2, 0, .09), (-.12, 0, 0)], putih), sg([(.25, 0, 0), (-.2, -.1, -.07), (-.12, 0, 0)], krem)])
 
-# komidi putar di belakang stan (terlihat lewat bagian terbuka)
-KP = Vector((.3, 14, 0))
-box(KP.x, KP.y, .2, 4.4, 4.4, .4, M[4], 1.2)
-box(KP.x, KP.y, 1.9, .3, .3, 3.4, M[1])
-for i in range(16):
-    a0, a1 = i/16*6.283, (i+1)/16*6.283
-    obj("at", mesh("at", [(KP.x, KP.y, 4.9), (KP.x+2.6*math.cos(a0), KP.y+2.6*math.sin(a0), 3.6),
-                          (KP.x+2.6*math.cos(a1), KP.y+2.6*math.sin(a1), 3.6)], [(0, 1, 2)], M[0] if i % 2 else krem))
-    bulir((KP.x+2.6*math.cos(a0), KP.y+2.6*math.sin(a0), 3.55), .12, bohlam[i % 4])
-kuda = []
-for i in range(8):
-    o = obj("kuda", None); sebelum = set(S.collection.objects)
-    box(0, 0, 1.6, .06, .06, 2.4, krem); bulir((0, 0, 1.1), .28, M[i], (1.4, .7, .8))
-    bulir((.36, 0, 1.42), .17, M[i], (1, .8, 1.1))
-    for k in (-.2, .2): box(k, 0, .8, .08, .08, .4, M[i], .02)
-    for d in set(S.collection.objects) - sebelum: d.parent = o
-    kuda.append(o)
-# roda bianglala: gondola tambahan yang berputar
-roda = []
-for i in range(12):
-    o = obj("gd", None)
-    for d in (box(0, -.3, 0, .62, .2, .5, M[i % 8], .14), bulir((0, -.45, .12), .12, bohlam[i % 4])): d.parent = o
-    roda.append(o)
+# ---------- langit dan cahaya ----------
+w_ = bpy.data.worlds.new("siang"); S.world = w_; w_.use_nodes = True
+bg = w_.node_tree.nodes["Background"]
+bg.inputs["Color"].default_value = lin("a9d8f5"); bg.inputs["Strength"].default_value = .85
+sun = bpy.data.lights.new("matahari", "SUN"); sun.energy = 2.4; sun.color = (1.0, .92, .8); sun.angle = math.radians(3)
+obj("matahari", sun).rotation_euler = (math.radians(48), 0, math.radians(-28))
+for x, y, e_ in [(-2, 0, 45), (2.5, 2.5, 40)]:
+    lampu((x, y, 3.0), "fff0d0", e_, .8)
 
-# penjual balon
-balon = []
-for bx_, by_ in [(-2.9, 1.2), (3.0, 1.5)]:
-    for i in range(11):
-        p_ = Vector((bx_ + random.uniform(-.45, .45), by_ + random.uniform(-.2, .2), 2.2 + random.uniform(0, .9)))
-        o = bulir(p_, .19, M[i % 8], (1, 1, 1.2))
-        tl = batang((bx_, by_, 1.0), p_, .007, krem)
-        balon.append((o, p_, i))
-
-# motor parkir, bangku, tempat sampah, kucing, sampah konfeti
-def roda_(x, y, z, r):
-    o = cincin(r, r*.3, hitam); o.location = (x, y, z); o.rotation_euler.x = math.pi/2
-for x, y, c in [(-2.9, .1, 0), (3.1, .4, 6)]:
-    roda_(x-.4, y, .23, .18); roda_(x+.4, y, .23, .18)
-    box(x, y, .42, .75, .2, .22, M[c], .09); box(x-.12, y, .58, .42, .18, .09, hitam, .04)
-    box(x+.38, y, .66, .06, .06, .45, hitam); box(x+.38, y, .9, .05, .4, .05, hitam)
-    bulir((x+.47, y, .7), .08, bohlam[0])
-for x, y, c in [(-2.6, -1.4, 1), (2.7, -1.0, 3), (-3.9, 5.5, 4), (3.9, 6.0, 0), (2.4, 5.0, 2)]:
-    box(x, y, .42, .4, .4, .07, M[c], .03)
-    for k in (-.14, .14):
-        for l_ in (-.14, .14): box(x+k, y+l_, .2, .05, .05, .4, M[c])
-box(2.55, 2.4, .35, .4, .4, .7, M[3], .08); box(2.55, 2.4, .73, .46, .46, .06, hitam, .02)
-oren = M[5]
-bulir((-2.3, -.9, .17), .17, oren, (1.3, .8, 1)); bulir((-2.1, -.98, .36), .11, oren)
-for k in (-.06, .06): segitiga(-2.1+k, -1.03, .53, oren, .04, -.1)
-for i in range(320):
-    x, y = random.uniform(-5, 5), random.uniform(-6, 12)
-    box(x, y, .006, .07, .04, .004, M[i % 8]).rotation_euler.z = random.uniform(0, 3.14)
-
-# pengunjung berjalan
-ramai = []
-for i in range(16):
-    c = CAT[i % 8]
-    o = orang("warga%d" % i, c, peci=i % 5 == 1, kerudung=CAT[(i+3) % 8] if i % 3 == 0 else None,
-              topi=CAT[(i+5) % 8] if i % 4 == 2 else None, rambut=["6b4226", "2b1a12", "a0622d"][i % 3])
-    y = [4.6, 5.8, 6.9, 10.0, 11.2][i % 5]
-    s_ = random.uniform(.75, 1.0); o["r"].scale = (s_, s_, s_)
-    ramai.append((o, random.uniform(-7, 7), y, random.choice([-1, 1])*random.uniform(.25, .6), i))
-
-def hidup(t, pos_cam):
-    for o, x0, y, v, i in ramai:
-        x = (x0 + v*t + 7) % 14 - 7
-        o["r"].location = (x, y, abs(math.sin(t*6 + i))*.05)
-        o["r"].rotation_euler.z = math.atan2(pos_cam.x - x, -(pos_cam.y - y))
-        o["keringat"].scale = (0, 0, 0)
-        o["bayang"].location = (x, y, .004)
-        for k, tg in enumerate(o["tangan"]): tg.rotation_euler.y = math.sin(t*6 + i + k*3.14)*.35
-    for i, o in enumerate(gantung): o.rotation_euler.y = math.sin(t*1.8 + i)*.12
-    for i, o in enumerate(lampion): o.rotation_euler.y = math.sin(t*2.2 + i*.8)*.16
-    for i, o in enumerate(kuda):
-        a_ = i/8*6.283 + t*.7
-        o.location = (KP.x + 1.75*math.cos(a_), KP.y + 1.75*math.sin(a_), .1 + math.sin(t*3 + i)*.18)
-        o.rotation_euler.z = a_ + math.pi/2
-    for i, o in enumerate(roda):
-        a_ = i/12*6.283 + t*.35
-        o.location = (pusat.x + 5*math.cos(a_), pusat.y - .1, pusat.z + 5*math.sin(a_))
-    for o, p_, i in balon: o.location = (p_.x, p_.y, p_.z + math.sin(t*2 + i)*.03)
-    for o, x, y, fase in uap:
-        k = (t*.6 + fase) % 1
-        o.location = (x + math.sin(k*5)*.08, y, 1.3 + k*1.0); o.scale = [(.3 + k)*(1 - k)*2.2]*3
-    for i, m in enumerate(bohlam):
-        m.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 7 if (int(t*3) + i) % 3 else 2.5
-
-# ---------- adegan (detik, dari jeda suara) ----------
-ADEGAN = [("buka", 0), ("stan", 4.55), ("boneka", 6.6), ("yakin", 11.0), ("lempar1", 13.1),
-          ("lempar2", 15.5), ("boros", 18.6), ("rahasia", 22.6), ("miring", 27.0),
-          ("menang", 30.0), ("sabun", 32.3)]
-STILL = [1.3, 3.5, 5.6, 7.8, 9.9, 12.0, 13.8, 14.7, 16.1, 17.4, 19.6, 21.5, 23.8, 26.0, 28.4, 30.5, 31.6, 33.0, 34.3]
-
-# (mulai, posisi awal, posisi akhir, target awal, target akhir, lensa awal, lensa akhir, miring derajat)
-SHOT = [
- (0.0,  (3.5,-11,6),   (.3,-7.2,2.5),  (-1,3,3.8),   (-.2,1.2,2.4), 28,32, 0),   # turun dari atas
- (2.6,  (-3.2,-6,2.1), (-.8,-6.4,2.2), (0,1,2.3),    (0,1,2.3),     34,34, 0),   # memutar stan
- (4.55, (1.4,-5.2,1.5),(.7,-3.3,1.7),  (1,1,1.5),    (.8,1,1.7),    38,44, 0),   # dorong ke penjual
- (6.6,  (-.2,-2.2,.8), (.3,-1.8,1.5),  (1,3,1),      (1,3,2.1),     40,40, 0),   # dongak ke boneka
- (8.8,  (.9,-.8,1.9),  (-.3,-4.4,2.6), (.6,2.6,1.3), (0,2,1.3),     36,30, 0),   # mundur, hadiah terlihat
- (11.0, (-.3,-4.4,.6), (-.75,-3.4,.75),(-.85,-.3,1.15),(-.85,-.3,1.2),38,44,-4),
- (13.1, (2.3,-3.0,2.2),(.6,-4.0,2.0),  (-.3,.4,1.0), (-.2,.6,1.0),  33,35, 0),
- (14.2, (.9,-.5,1.7),  (.6,-.1,1.4),   (.3,1.2,.7),  (.4,1.2,.5),   40,46, 6),
- (15.5, (1.9,-2.6,2.9),  (1.0,-3.5,2.5),(-.3,.5,1.0),(-.1,.7,1.0),  34,34, 0),
- (16.7, (-1,-.3,1.8),  (-.5,.1,1.4),   (-.2,1.2,.6), (-.3,1.2,.5),  40,46,-6),
- (18.6, (-.85,-4.4,2.6),(-.85,-3.6,2.3),(-.85,-.3,1.1),(-.85,-.3,1.1),40,42, 0),  # dari atas, terlihat kecil
- (20.6, (-.55,-2.7,1.3),(-.8,-2.4,1.3),(-.85,-.3,1.2),(-.85,-.3,1.25),40,46, 3),  # wajah dekat
- (22.6, (1,0,1.9),     (-.5,.3,1.65),  (0,1.35,.68), (0,1.35,.68),  46,48, 0),   # memutar gelang
- (25.0, (0,.75,2.6),   (0,1.0,2.1),    (0,1.36,.6),  (0,1.36,.6),   44,50, 0),   # dari atas lurus
- (27.0, (-.8,-.1,1.55),(-.3,.5,1.25),  (0,1.35,.68), (0,1.35,.65),  44,48, 5),
- (30.0, (.3,0,2.0),    (.15,.45,1.5),  (0,1.35,.7),  (0,1.35,.6),   42,50, 0),
- (30.9, (-2.5,-3.8,1.1),(.4,-4.4,1.6), (-.85,-.3,1.3),(-.85,-.3,1.3),38,38, 0),  # memutar saat menang
- (32.3, (-.85,-4.5,1.4),(-.85,-3.8,1.25),(-.85,-.3,1.1),(-.85,-.3,1.1),40,42, 0),
- (33.6, (-.85,-3.4,1.0),(-.85,-3.1,.95),(-.85,-.4,1.1),(-.85,-.4,1.08), 40,43,-3),  # sentakan ke sabun
+# ========== KAMERA KONTINU ==========
+# (detik, posisi, target, lensa). Satu jalur tanpa potongan.
+JALUR = [
+ (0.0, (-1.5,-8.6,3.1), (0,2,1.6), 30),      (3.2, (-1.7,-4.8,2.1), (-1.1,1.4,1.3), 36),
+ (5.4, (-1.6,-3.2,1.65), (-1.3,1.25,1.25), 40),
+ (6.6, (.3,-3.5,1.5), (.55,0,1.15), 40),     (8.0, (.8,-3.2,1.5), (.55,0,1.25), 40),
+ (9.0, (.7,-4.3,1.8), (.6,0,1.7), 37),       (11.0, (.2,-4.1,1.8), (.6,0,1.7), 37),
+ (12.2, (1.0,-4.2,2.8), (.45,-.5,.95), 40),  (16.0, (-.1,-3.9,2.9), (.45,-.5,1.0), 40),
+ (17.2, (.8,-3.2,1.6), (.6,0,1.35), 41),     (19.0, (1.0,-3.0,1.55), (.6,0,1.35), 42),
+ (20.0, (1.5,-4.5,1.75), (-.4,.6,1.15), 35), (22.1, (1.3,-4.4,1.75), (-.4,.6,1.15), 35),
+ (23.3, (.3,-2.3,1.5), (-1.35,1.25,1.25), 42), (27.6, (-.7,-1.2,1.35), (-1.35,1.25,1.28), 50),
+ (29.8, (.3,-6.2,3.2), (.4,1.5,1.0), 32),
+ (31.4, (2.2,-4.5,1.65), (1.2,.1,1.2), 37),  (33.4, (1.8,-4.3,1.6), (1.2,.1,1.2), 38),
+ (34.6, (-.1,-3.2,1.6), (.65,0,1.4), 39),    (37.4, (.7,-3.3,1.65), (.75,.1,1.45), 39),
+ (38.2, (1.3,-2.2,2.9), (2.4,3.0,2.0), 42),
+ (39.0, (3.0,.2,2.5), (3.3,4.9,2.45), 46),    (39.8, (3.2,.6,2.5), (3.3,4.9,2.45), 48),
+ (41.2, (11.4,-5.4,2.1), (13,2,1.3), 34),    (42.8, (12.3,-3.6,1.5), (13,2,1.15), 40),
+ (44.8, (12.7,-2.4,1.5), (13,2,1.35), 42),   (45.6, (13.0,-2.0,1.5), (13,2,1.55), 40),
+ (47.4, (13.3,-2.2,1.55), (13,2,1.55), 40),
+ (48.9, (11.0,-11.0,5.6), (11.8,6,2.0), 30), (49.5, (10.0,-10.2,5.0), (10.8,5,2.0), 30),
+ (50.4, (5.6,-7.6,2.7), (3.5,1,1.4), 35),
+ (51.2, (-.5,-3.3,1.65), (-1.3,1.2,1.2), 40),(52.6, (-.8,-2.5,1.5), (-1.3,1.2,1.25), 43),
+ (53.8, (.1,-4.4,1.65), (-.35,.6,1.15), 35), (54.8, (.3,-3.6,1.55), (.1,.3,1.2), 37),
+ (56.2, (.55,-2.5,1.4), (.55,0,1.25), 40),
 ]
-HANTAM = (14.3, 16.7, 30.6)
-
+def mentah(t):
+    if t <= JALUR[0][0]: a_ = b_ = JALUR[0]; k = 0
+    elif t >= JALUR[-1][0]: a_ = b_ = JALUR[-1]; k = 0
+    else:
+        i = max(j for j, q in enumerate(JALUR) if q[0] <= t)
+        a_, b_ = JALUR[i], JALUR[i+1]; k = (t - a_[0])/(b_[0] - a_[0])
+    return [x + (y - x)*k for x, y in zip((*a_[1], *a_[2], a_[3]), (*b_[1], *b_[2], b_[3]))]
+BOBOT = [math.exp(-.5*(i/4.0)**2) for i in range(-10, 11)]
 def kamera(t):
-    i = max(k for k, sh in enumerate(SHOT) if sh[0] <= t + 1e-6)
-    m, p0, p1, t0, t1, l0, l1, miring = SHOT[i]
-    akhir = SHOT[i+1][0] if i+1 < len(SHOT) else FRAMES/30
-    u = t - m; k = clamp(u/(akhir - m))
-    halus = .5*(k*k*(3 - 2*k)) + .5*ease(k)           # berangkat cepat, mendarat halus
-    pos = Vector(p0).lerp(Vector(p1), halus); tgt = Vector(t0).lerp(Vector(t1), halus)
-    lens = l0 + (l1 - l0)*halus
-    # busur: kamera mengitari objek, arah bergantian
-    busur = math.radians(20 if i % 2 else -20) * (halus - .5)
-    d = pos - tgt; c, sn = math.cos(busur), math.sin(busur)
-    pos = tgt + Vector((d.x*c - d.y*sn, d.x*sn + d.y*c, d.z))
-    # tanpa getaran dan sentakan: kamera hanya meluncur halus
-    miring = miring * .5
-    return pos, tgt, lens, math.radians(miring)
-
-def clamp(x): return max(0.0, min(1.0, x))
-def ease(x): return 1 - (1 - clamp(x))**3
-V = Vector
-
-def terbang(u, awal, akhir, tinggi):
-    u = clamp(u); p = awal.lerp(akhir, u); p.z += math.sin(u*math.pi)*tinggi
-    return p
-
-def atur(o, pos_cam, x, y, z, t, ekspresi, bicara):
-    r = o["r"]; r.location = (x, y, z)
-    r.rotation_euler.z = math.atan2(pos_cam.x - x, -(pos_cam.y - y))
-    r.scale.z = 1 + math.sin(t*5)*.012
-    o["bayang"].location = (x, y + .02, .004)
-    kedip = (t % 2.7) < .12
-    for m in o["mata"]:
-        m.scale.z = .12 if kedip else {"kaget": 1.15, "senang": .6, "datar": .7}.get(ekspresi, 1)
-    for s, b in zip((-1, 1), o["alis"]):
-        b.location.z = {"kaget": 1.42, "datar": 1.34}.get(ekspresi, 1.36)
-        b.rotation_euler.y = {"yakin": -s*.3, "sedih": s*.35, "datar": 0, "kaget": 0}.get(ekspresi, -s*.12)
-    buka = bicara or ekspresi in ("kaget", "senang")
-    o["mulut"].scale = (1, 1, .3 + abs(math.sin(t*14))*.9 if bicara else 1.3) if buka else (0, 0, 0)
-    o["senyum"].scale = (0, 0, 0) if buka else (1, 1, -1 if ekspresi == "sedih" else 1)
-    for bl in o["belo"]:
-        bl.scale = (1, 1, 1) if ekspresi == "kaget" else (0, 0, 0)
-    o["keringat"].scale = (1, 1, 1) if ekspresi == "sedih" else (0, 0, 0)
-
-def pose(f):
-    t = f / 30
-    nama, mulai = [a_ for a_ in ADEGAN if a_[1] <= t + 1e-6][-1]
-    selesai = next((s for _, s in ADEGAN if s > mulai), FRAMES/30)
-    u = t - mulai; p = clamp(u / (selesai - mulai))
-    def geser(a0, a1): return V(a0).lerp(V(a1), ease(p))
-    dx, dy, dz = -.85, -.3, 0.0
-    ex, ab_ex = "biasa", "senang"
-    angkat = [0.0, 0.0]          # putaran tangan kiri, kanan
-    gpos, grot = V((0, 0, -5)), (0, 0, 0)
-    stok_n, sabun = 0, False
-    lens, fstop, fokus = 35, 5.6, None
-    awal = V((-.45, -.35, 1.05)); atas = V((0, 1.35, .80))
-    if nama == "buka":
-        pos, tgt = geser((2.6, -11, 4.2), (.3, -7.2, 2.6)), V((-.2, 1.5, 2.6)); lens = 30
-    elif nama == "stan":
-        pos, tgt = geser((-.9, -6.6, 1.9), (-.4, -5.4, 2.1)), V((0, .8, 2.35)); lens = 34
-        angkat[1] = -.6 - math.sin(t*4)*.2
-    elif nama == "boneka":
-        pos, tgt = geser((-.4, -2.6, 1.2), (.45, -1.2, 1.6)), V((1.0, 3.1, 1.6)); lens = 42; fstop = 1.8
-        dx = -2.6
-    elif nama == "yakin":
-        pos, tgt = geser((-.5, -4.6, 1.15), (-.75, -3.8, 1.2)), V((-.85, -.3, 1.15)); lens = 42
-        ex, stok_n = "yakin", 3; angkat[0] = .9*ease(u/.25)
-    elif nama in ("lempar1", "lempar2"):
-        sisi = 1 if nama == "lempar1" else -1
-        pos = geser((1.5*sisi + .1, -3.9, 2.2), (1.1*sisi, -3.3, 2.0)); tgt = V((-.3, .5, 1.0)); lens = 34
-        stok_n = 2 if nama == "lempar1" else 1
-        angkat[1] = -2.0*ease(u/.25) + 1.2*ease((u-.35)/.15)
-        if u < .35: gpos = awal
-        elif u < 1.2: gpos, grot = terbang((u-.35)/.85, awal, atas, .8), (math.sin(u*9)*.3, .2, u*8)
-        else:
-            k = clamp((u-1.2)/.7)
-            gpos = terbang(k, atas, V((sisi*.4, 1.32, .578)), .45)
-            grot = (math.sin(k*9)*(1-k)*.9, math.cos(k*7)*(1-k)*.6, 0)
-        ex = "yakin" if u < 1.3 else "kaget"
-    elif nama == "boros":
-        pos, tgt = geser((-.3, -4.8, 1.5), (-.7, -3.7, 1.35)), V((-.85, -.3, 1.15)); lens = 42
-        ex, ab_ex = "sedih", "senang"
-    elif nama == "rahasia":
-        pos, tgt = geser((.75, .02, 2.0), (.12, .55, 1.75)), V((0, 1.35, .66)); lens = 46; fstop = 1.6
-        fokus = HERO + V((0, 0, .15)); dx = -2.4
-        gpos = V((0, 1.35, .98 - .2*ease(u/2.5))); grot = (0, 0, u)
-    elif nama == "miring":
-        pos, tgt = geser((-.55, .15, 1.55), (-.4, .35, 1.4)), V((0, 1.35, .68)); lens = 46; fstop = 1.8
-        fokus = HERO + V((0, 0, .15)); dx = -2.4
-        k = ease(u/.7)
-        gpos = V((0, 1.35, 1.15)).lerp(V((.06, 1.35, .70)), k); grot = (0, -.38*k, 0)
-        if u > 1.6:
-            j = clamp((u-1.6)/.6)
-            gpos = V((.06, 1.35, .70)).lerp(V((.45, 1.25, .57)), j); grot = (0, -.38*(1-j), 0)
-    elif nama == "menang":
-        gpos = V((0, 1.35, 1.25)).lerp(V((0, 1.35, .572)), ease(u/.6))
-        if u < .9:
-            pos, tgt = V((.2, .2, 1.8)), V((0, 1.35, .65)); lens = 46; fokus = HERO; dx = -2.4
-        else:
-            pos, tgt = V((-.5, -4.6, 1.4)), V((-.8, -.3, 1.3)); lens = 40; gpos = V((0, 1.35, .572))
-            dz = abs(math.sin((u-.9)*8))*.2; ex = "senang"
-            angkat = [2.3, -2.3]
-    else:  # sabun
-        pos, tgt = geser((-.85, -4.3, 1.2), (-.85, -3.5, 1.15)), V((-.85, -.3, 1.12)); lens = 42
-        ex, sabun = "datar", u > .5
-        angkat = [-.55, .55] if sabun else [0, 0]
-        gpos = V((0, 1.35, .572))
-
-    pos, tgt, lens, miring = kamera(t)
-    if fokus is None and nama in ("rahasia", "miring"): fokus = HERO
-    if nama in ("lempar1", "lempar2") and .35 < u < 1.5:
-        ikut = math.sin((u - .35)/1.15*math.pi)
-        tgt = tgt.lerp(gpos, .6*ikut); lens *= 1 + .12*ikut
-    bicara = nama in ("yakin",) and u < 1.2
-    atur(dimas, pos, dx, dy, dz, t, ex, bicara)
-    atur(abang, pos, 2.9 if 6.6 <= t < 11 else 1.62, 1.05, .1, t + 1.3, ab_ex, nama == "stan")
-    for tng, a_ in zip(dimas["tangan"], angkat):
-        tng.rotation_euler.y = a_
-    abang["tangan"][0].rotation_euler.y = 1.6 if nama == "stan" else 0
-    gelang.location = gpos; gelang.rotation_euler = grot
-    for i, s in enumerate(stok):
-        s.location = (dx - .52 - i*.015, dy - .09 - i*.015, .80 + i*.03) if i < stok_n else (0, 0, -5)
-        s.rotation_euler = (math.pi/2 - .3, i*.2, 0)
-    pegang.location = (dx, dy - .16, .56 + dz) if sabun else (0, 0, -5)
-    pegang.rotation_euler.z = dimas["r"].rotation_euler.z
-    co.location = pos; cam.lens = lens
-    hidup(t, pos)
-    co.rotation_euler = ((tgt - pos).to_track_quat("-Z", "Y") @ Quaternion((0, 0, 1), miring)).to_euler()
-    cam.dof.focus_distance = ((fokus or tgt) - pos).length
-    cam.dof.aperture_fstop = fstop
+    """Rata-rata berbobot di sekitar waktu t: gerak selalu halus, tanpa hentakan."""
+    jml = [0]*7
+    for i, b_ in zip(range(-10, 11), BOBOT):
+        for k, v in enumerate(mentah(t + i*.07)): jml[k] += v*b_
+    v = [x/sum(BOBOT) for x in jml]
+    return Vector(v[0:3]), Vector(v[3:6]), v[6]
 
 cam = bpy.data.cameras.new("kamera"); cam.sensor_fit = "VERTICAL"; cam.sensor_height = 36
 co = obj("kamera", cam); S.camera = co; cam.dof.use_dof = True
+
+def clamp(x): return max(0.0, min(1.0, x))
+def ease(x): x = clamp(x); return x*x*(3 - 2*x)
+def muncul(t, a_, b_):
+    """0..1..0 untuk benda yang muncul antara detik a_ dan b_."""
+    return ease((t - a_)/.35) * (1 - ease((t - b_)/.35))
+
+def atur(o, pos, p, t, ekspresi="biasa", bicara=False, tangan=(0, 0), s_=1.0):
+    r = o["r"]; r.location = (p[0], p[1], p[2])
+    r.rotation_euler.z = math.atan2(pos.x - p[0], -(pos.y - p[1]))
+    r.scale = (s_, s_, s_*(1 + math.sin(t*3 + p[0])*.008))
+    o["bayang"].location = (p[0], p[1] + .02, .004)
+    kedip = ((t + p[0]) % 3.1) < .12
+    for m in o["mata"]:
+        m.scale.z = .12 if kedip else {"kaget": 1.15, "senang": .6, "datar": .7}.get(ekspresi, 1)
+    for k, b_ in zip((-1, 1), o["alis"]):
+        b_.location.z = {"kaget": 1.42, "datar": 1.34}.get(ekspresi, 1.36)
+        b_.rotation_euler.y = {"yakin": -k*.3, "sedih": k*.35, "datar": 0, "kaget": 0}.get(ekspresi, -k*.12)
+    buka = bicara or ekspresi == "kaget"
+    o["mulut"].scale = (1, 1, .3 + abs(math.sin(t*13))*.9 if bicara else 1.3) if buka else (0, 0, 0)
+    o["senyum"].scale = (0, 0, 0) if buka else (1, 1, -1 if ekspresi == "sedih" else 1)
+    for bl in o["belo"]: bl.scale = (1, 1, 1) if ekspresi == "kaget" else (0, 0, 0)
+    o["keringat"].scale = (1, 1, 1) if ekspresi == "sedih" else (0, 0, 0)
+    for tg, a_ in zip(o["tangan"], tangan): tg.rotation_euler.y = a_
+
+def taruh(g_, p, s_=1.0, pos=None):
+    g_.location = p if s_ > .001 else (0, 0, -5); g_.scale = (s_, s_, s_)
+    if pos is not None: g_.rotation_euler.z = math.atan2(pos.x - p[0], -(pos.y - p[1]))
+
+def pose(f):
+    global CAM
+    t = f/30
+    pos, tgt, lens = kamera(t); CAM = (pos, tgt, lens)
+    # ----- Dimas -----
+    ex, bic, tg = "biasa", False, (0, 0)
+    if 5.9 <= t < 11.2: ex = "senang"
+    if 12.0 <= t < 16.2: tg = (-.5, .5)
+    if 16.3 <= t < 19.2: ex = "kaget" if t > 17.7 else "sedih"
+    if 19.2 <= t < 22.3: ex, bic, tg = "sedih", True, (0, -1.0 - math.sin(t*5)*.15)
+    if 22.3 <= t < 33.6: ex = "sedih"
+    if 33.6 <= t < 38.0: ex, bic, tg = ("kaget" if t < 35 else "sedih"), t > 34.6, (0, -2.2 if t > 34.4 else 0)
+    if 45.1 <= t < 53: ex = "sedih"
+    if t >= 54.6: ex, tg = "kaget", (2.2, -2.2)
+    atur(dimas, pos, DIMAS, t, ex, bic, tg)
+    atur(rio, pos, RIO, t + 1, "senang" if t > 30.6 and t < 34 else "datar", False,
+         (0, -2.4) if 31.2 < t < 33.6 else (0, 0), .97)
+    if 31.2 < t < 33.6: rio["r"].location.z = abs(math.sin(t*12))*.035      # menahan tawa
+    # ----- Bu Ratna -----
+    ex, bic, tg = "datar", False, (0, 0)
+    if 3.6 <= t < 5.5: ex, bic, tg = "biasa", True, (0, -1.9)
+    if 25.0 <= t < 29.3: ex, bic = "yakin", True
+    if 50.0 <= t < 56.2:
+        tg = (-.6, .6)
+        ex = "senang" if t < 54 else "yakin"
+        bic = t > 53.0
+    atur(bu, pos, BU, t + 2, ex, bic, tg, 1.08)
+    taruh(buku_bu, (BU.x, BU.y - .3, .72 + math.sin(t*2)*.01), 1.0 if t > 48 else 0, pos)
+    # ----- Ibu -----
+    ex, bic, tg = "senang", False, (0, 0)
+    if t >= 45.0 and t < 47.6: ex, bic, tg = "kaget", True, (2.1, -2.3)
+    else: tg = (0, -1.3)
+    lompat = abs(math.sin((t - 45)*9))*.07 if 45 <= t < 47.4 else 0
+    atur(ibu, pos, (IBU.x, IBU.y, lompat), t + 3, ex, bic, tg, 1.1)
+    punya = 40 < t < 48
+    taruh(buku_ibu, (IBU.x + .52, IBU.y - .25, 1.05 + (.75 if 45 <= t < 47.6 else 0) + lompat), 1.0 if punya else 0, pos)
+    # ----- murid menoleh -----
+    for o, x, y, i in kelas:
+        noleh = ease((t - 29.5 - i*.07)/.3)*(1 - ease((t - 33.6)/.4))
+        ex = "kaget" if noleh > .5 else ("senang" if i % 2 else "biasa")
+        atur(o, pos, (x, y, noleh*.14 + abs(math.sin(t*1.6 + i))*.015), t + i*.7, ex, False,
+             (0, -2.6) if 3.8 < t < 6 and i % 3 else (0, 0), .9)
+    for o, x, z, i in jendela:
+        k = ease((t - 47.6 - i*.05)/.3)
+        atur(o, pos, (x, 8.12, z + k*.28), t + i, "kaget" if 47.6 < t < 49.6 else "biasa", False, (2.3, -2.3) if i % 3 == 0 else (0, 0), .55*k)
+        o["bayang"].location = (0, 0, -5)
+    # ----- barang -----
+    buka = ease((t - 11.5)/.4)
+    tas.location = (.3, -.62, .66) if t < 41 else (1.2, -.6, .02)
+    tas.rotation_euler.y = math.sin(t*16)*.1*muncul(t, 11.5, 12.6)
+    for g_, mulai, akhir in [(botol, 12.6, (-.02, -.66, .83)), (bekal, 13.7, (.92, -.68, .74)), (kaus, 14.8, (.66, -.72, .78))]:
+        k = clamp((t - mulai)/.75)
+        p = Vector((.3, -.62, .95)).lerp(Vector(akhir), ease(k)); p.z += math.sin(k*math.pi)*.35
+        taruh(g_, (p.x, p.y, p.z), 1.0 if t >= mulai and t < 30 else 0)
+        g_.rotation_euler.y = (1 - k)*6.28
+    taruh(tanya, (.88, -.3, 2.02 + math.sin(t*4)*.02), muncul(t, 17.8, 19.0), pos)
+    taruh(malam, (.55, -.05, 2.42 + math.sin(t*2)*.025), muncul(t, 8.1, 10.9), pos)
+    taruh(hp, (DIMAS.x + .36, DIMAS.y - .2, 1.22), 1.0 if 34.4 < t < 38 else 0, pos)
+    taruh(lapor, (.75, -.1, 2.3 + math.sin(t*3)*.02), muncul(t, 35.0, 37.5), pos)
+    taruh(teriak, (12.75, 1.5, 2.55 + math.sin(t*14)*.02), muncul(t, 45.1, 47.3), pos)
+    # jam berputar cepat saat "dua puluh menit kemudian"
+    j = ease((t - 38.0)/2.3)
+    jarum_p.rotation_euler.y = j*math.tau*4 + t*.1; jarum_j.rotation_euler.y = 2.0 + j*2.1
+    # ----- kehidupan latar -----
+    for k_ in kipas: k_.rotation_euler.z = t*5
+    for i, (a_, b_) in enumerate(zip(bendera, bendera_p)):
+        g_ = math.sin(t*5 - i*1.1)*.06*(i + 1)/2
+        a_.location.y = 5.2 + g_; b_.location.y = 5.2 + g_
+    for i, a_ in enumerate(awan): a_.location.x = [-8, 6, 18, 28][i] + t*.12
+    for i, b_ in enumerate(burung):
+        taruh(b_, (6 + ((t*1.3 + i*1.7) % 18), 7 - i*.3, 5.3 + math.sin(t*2 + i)*.25 + i*.22))
+        b_.scale.z = .4 + abs(math.sin(t*8 + i))
+    bola_m.location = (8.8 + (t*.7) % 2.6, .5, .2 + abs(math.sin(t*4))*.35)
+    k = clamp((t - 29.8)/3.4)
+    taruh(pesawat, (3.8 - k*7.5, .9 + k, 2.3 - k*.7 + math.sin(k*9)*.15), 1.0 if 0 < k < 1 else 0)
+    co.location = pos; cam.lens = lens
+    co.rotation_euler = ((tgt - pos).to_track_quat("-Z", "Y") @ Quaternion((0, 0, 1), 0)).to_euler()
+    cam.dof.focus_distance = (tgt - pos).length
+    cam.dof.aperture_fstop = 4.0
+
+ADEGAN = []
+STILL = [1.0, 4.5, 7.2, 10.0, 14.0, 15.8, 18.3, 21.0, 26.5, 30.6, 32.5, 36.0, 39.6, 43.0, 46.0, 48.8, 52.0, 55.8]
+
 # ---------- render ----------
 S.render.engine = "CYCLES"
 S.cycles.device = "CPU"
