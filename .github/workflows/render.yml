@@ -3,15 +3,20 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "stills = 11 foto cek, video = 35 detik penuh"
+        description: "stills = foto cek, video = video penuh"
         type: choice
         options: [stills, video]
         default: stills
-      res:
-        description: "lebar video"
+      kualitas:
+        description: "draf = cepat untuk cek, final = untuk upload"
         type: choice
-        options: ["720", "1080"]
-        default: "720"
+        options: [draf, final]
+        default: draf
+
+env:
+  RES: ${{ inputs.kualitas == 'final' && '720' || '540' }}
+  SAMPLES: ${{ inputs.kualitas == 'final' && '20' || '10' }}
+  STEP: ${{ inputs.kualitas == 'final' && '1' || '2' }}
 
 jobs:
   render:
@@ -20,12 +25,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(inputs.mode == 'stills' && '[0]' || '[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]') }}
+        shard: ${{ fromJSON(inputs.mode == 'stills' && '[0,1,2,3,4,5,6,7,8,9]' || '[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+          cache: pip
+          cache-dependency-path: scene.py
       - name: Pasang pustaka sistem
         run: |
           sudo apt-get update
@@ -33,7 +40,7 @@ jobs:
       - name: Pasang Blender
         run: pip install bpy==4.5.13
       - name: Render
-        run: python scene.py --mode ${{ inputs.mode }} --res ${{ inputs.res }} --shard ${{ strategy.job-index }} --shards ${{ strategy.job-total }}
+        run: python scene.py --mode ${{ inputs.mode }} --res $RES --samples $SAMPLES --step $STEP --shard ${{ strategy.job-index }} --shards ${{ strategy.job-total }}
       - uses: actions/upload-artifact@v4
         with:
           name: frame-${{ strategy.job-index }}
@@ -41,7 +48,6 @@ jobs:
 
   gabung:
     needs: render
-    if: inputs.mode == 'video'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -50,12 +56,25 @@ jobs:
           pattern: frame-*
           merge-multiple: true
           path: out
+      - uses: actions/upload-artifact@v4
+        if: inputs.mode == 'stills'
+        with:
+          name: semua-foto
+          path: out/*.png
       - name: Gabung jadi MP4
+        if: inputs.mode == 'video'
         run: |
           sudo apt-get update && sudo apt-get install -y ffmpeg
-          test "$(ls out/*.png | wc -l)" -eq 1050
-          ffmpeg -framerate 30 -i out/f%04d.png -i audio.mp3 -map 0:v -map 1:a -c:a aac -b:a 192k -shortest -c:v libx264 -crf 18 -pix_fmt yuv420p video.mp4
+          pip install numpy pillow
+          N=$(python3 -c "import json,math;print(math.ceil(round(json.load(open('adegan.json'))['durasi']*30)/$STEP))")
+          test "$(ls out/*.png | wc -l)" -eq "$N" || { echo "frame tidak lengkap"; exit 1; }
+          test -f audio.mp3 || { echo "audio.mp3 belum ada di repo"; exit 1; }
+          mkdir halus
+          ffmpeg -framerate $(( 30 / STEP )) -pattern_type glob -i 'out/*.png' -r 30 halus/%05d.png
+          python3 post.py halus
+          ffmpeg -framerate 30 -i halus/%05d.png -i audio.mp3 -map 0:v -map 1:a -c:v libx264 -crf 18 -pix_fmt yuv420p -c:a aac -b:a 192k -shortest video.mp4
       - uses: actions/upload-artifact@v4
+        if: inputs.mode == 'video'
         with:
           name: video-jadi
           path: video.mp4
