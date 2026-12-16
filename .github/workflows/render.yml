@@ -1,18 +1,18 @@
-name: Render Bobo
+name: Render Bobo Remotion
 
 on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "tes = 5 gambar contoh, penuh = video lengkap"
+        description: "tes = 5 gambar contoh, video-cepat = 720x1280, video-penuh = 1080x1920"
         type: choice
-        options: [tes, penuh]
+        options: [tes, video-cepat, video-penuh]
         default: tes
 
 jobs:
   render:
     runs-on: ubuntu-latest
-    timeout-minutes: 300
+    timeout-minutes: 340
     steps:
       - uses: actions/checkout@v4
 
@@ -21,51 +21,69 @@ jobs:
           mkdir -p kerja
           unzip -o proyek.zip -d kerja
 
-      - name: Pasang Blender dan ffmpeg
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Pasang pustaka sistem (untuk Chrome)
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libxkbcommon0 libsm6
-          curl -L -o blender.tar.xz https://download.blender.org/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz
-          mkdir blender
-          tar -xf blender.tar.xz -C blender --strip-components=1
+          sudo apt-get install -y ffmpeg libnss3 libdbus-1-3 libatk1.0-0 libatk-bridge2.0-0 libgbm-dev libxrandr2 libxkbcommon-dev libxfixes3 libxcomposite1 libxdamage1 libpango-1.0-0 libcairo2 libcups2
+          sudo apt-get install -y libasound2t64 || sudo apt-get install -y libasound2
 
-      - name: Render
+      - name: Pasang paket npm
+        working-directory: kerja
+        run: npm install --no-audit --no-fund
+
+      - name: Buat suara
         working-directory: kerja
         run: |
-          ../blender/blender -b -P scene.py -- --mode ${{ inputs.mode }} --out "$PWD/hasil"
+          mkdir -p audio out
+          if [ -f audio/musik.mp3 ]; then python3 bunyi.py --tanpa-musik; else python3 bunyi.py; fi
 
-      - name: Susun video
-        if: ${{ inputs.mode == 'penuh' }}
+      - name: Render gambar contoh
+        if: ${{ inputs.mode == 'tes' }}
         working-directory: kerja
         run: |
-          ffmpeg -y -framerate 24 -i hasil/frames/f_%04d.png \
-            -c:v libx264 -crf 18 -preset veryfast -pix_fmt yuv420p video_tanpa_suara.mp4
-          if [ -f audio/musik.mp3 ] || [ -f audio/voice.mp3 ]; then
-            INPUTS=""; FILTER=""; N=0
-            if [ -f audio/musik.mp3 ]; then
-              INPUTS="$INPUTS -i audio/musik.mp3"; FILTER="$FILTER[$((N+1)):a]volume=0.35[a$N];"; N=$((N+1))
-            fi
-            if [ -f audio/voice.mp3 ]; then
-              INPUTS="$INPUTS -i audio/voice.mp3"; FILTER="$FILTER[$((N+1)):a]volume=1.0[a$N];"; N=$((N+1))
-            fi
-            MIX=""; for k in $(seq 0 $((N-1))); do MIX="$MIX[a$k]"; done
-            ffmpeg -y -i video_tanpa_suara.mp4 $INPUTS \
-              -filter_complex "${FILTER}${MIX}amix=inputs=$N:duration=longest[a]" \
-              -map 0:v -map "[a]" -c:v copy -c:a aac -t 18 bobo.mp4
-          else
-            cp video_tanpa_suara.mp4 bobo.mp4
+          for f in 57 270 390 438 504; do
+            npx remotion still src/index.ts Bobo out/tes_$f.png --frame=$f --gl=swangle --timeout=180000
+          done
+
+      - name: Render video
+        if: ${{ inputs.mode != 'tes' }}
+        working-directory: kerja
+        run: |
+          SCALE=1
+          if [ "${{ inputs.mode }}" = "video-cepat" ]; then SCALE=0.66667; fi
+          npx remotion render src/index.ts Bobo out/video.mp4 --codec=h264 --crf=18 --scale=$SCALE --gl=swangle --timeout=180000
+
+      - name: Tambah suara
+        if: ${{ inputs.mode != 'tes' }}
+        working-directory: kerja
+        run: |
+          IN="-i out/video.mp4 -i audio/auto.wav"
+          F="[1:a]volume=1.0[a1]"
+          MIX="[a1]"
+          N=1
+          if [ -f audio/musik.mp3 ]; then
+            N=$((N+1)); IN="$IN -i audio/musik.mp3"; F="$F;[$N:a]volume=0.35[a$N]"; MIX="$MIX[a$N]"
           fi
+          if [ -f audio/voice.mp3 ]; then
+            N=$((N+1)); IN="$IN -i audio/voice.mp3"; F="$F;[$N:a]volume=1.0[a$N]"; MIX="$MIX[a$N]"
+          fi
+          ffmpeg -y $IN -filter_complex "$F;${MIX}amix=inputs=$N:duration=longest:normalize=0[a]" \
+            -map 0:v -map "[a]" -c:v copy -c:a aac -b:a 192k -t 18 out/bobo.mp4
 
       - name: Unggah gambar contoh
         if: ${{ inputs.mode == 'tes' }}
         uses: actions/upload-artifact@v4
         with:
           name: hasil-tes
-          path: kerja/hasil/*.png
+          path: kerja/out/*.png
 
       - name: Unggah video
-        if: ${{ inputs.mode == 'penuh' }}
+        if: ${{ inputs.mode != 'tes' }}
         uses: actions/upload-artifact@v4
         with:
           name: video-bobo
-          path: kerja/bobo.mp4
+          path: kerja/out/bobo.mp4
