@@ -1,80 +1,71 @@
-name: render-adegan
+name: Render Bobo
+
 on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "stills = foto cek, video = video penuh"
+        description: "tes = 5 gambar contoh, penuh = video lengkap"
         type: choice
-        options: [stills, video]
-        default: stills
-      kualitas:
-        description: "draf = cepat untuk cek, final = untuk upload"
-        type: choice
-        options: [draf, final]
-        default: draf
-
-env:
-  RES: ${{ inputs.kualitas == 'final' && '720' || '540' }}
-  SAMPLES: ${{ inputs.kualitas == 'final' && '20' || '10' }}
-  STEP: ${{ inputs.kualitas == 'final' && '1' || '2' }}
+        options: [tes, penuh]
+        default: tes
 
 jobs:
   render:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 350
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: ${{ fromJSON(inputs.mode == 'stills' && '[0,1,2,3,4,5,6,7,8,9]' || '[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-          cache: pip
-          cache-dependency-path: scene.py
-      - name: Pasang pustaka sistem
+
+      - name: Ekstrak proyek.zip
+        run: |
+          mkdir -p kerja
+          unzip -o proyek.zip -d kerja
+
+      - name: Pasang Blender dan ffmpeg
         run: |
           sudo apt-get update
-          sudo apt-get install -y libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libegl1 libxkbcommon0 libsm6
-      - name: Pasang Blender
-        run: pip install bpy==4.5.13
-      - name: Render
-        run: python scene.py --mode ${{ inputs.mode }} --res $RES --samples $SAMPLES --step $STEP --shard ${{ strategy.job-index }} --shards ${{ strategy.job-total }}
-      - uses: actions/upload-artifact@v4
-        with:
-          name: frame-${{ strategy.job-index }}
-          path: out/*.png
+          sudo apt-get install -y ffmpeg libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libxkbcommon0 libsm6
+          curl -L -o blender.tar.xz https://download.blender.org/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz
+          mkdir blender
+          tar -xf blender.tar.xz -C blender --strip-components=1
 
-  gabung:
-    needs: render
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: frame-*
-          merge-multiple: true
-          path: out
-      - uses: actions/upload-artifact@v4
-        if: inputs.mode == 'stills'
-        with:
-          name: semua-foto
-          path: out/*.png
-      - name: Gabung jadi MP4
-        if: inputs.mode == 'video'
+      - name: Render
+        working-directory: kerja
         run: |
-          sudo apt-get update && sudo apt-get install -y ffmpeg
-          pip install numpy pillow
-          N=$(python3 -c "import json,math;print(math.ceil(round(json.load(open('adegan.json'))['durasi']*30)/$STEP))")
-          test "$(ls out/*.png | wc -l)" -eq "$N" || { echo "frame tidak lengkap"; exit 1; }
-          test -f audio.mp3 || { echo "audio.mp3 belum ada di repo"; exit 1; }
-          mkdir halus
-          ffmpeg -framerate $(( 30 / STEP )) -pattern_type glob -i 'out/*.png' -r 30 halus/%05d.png
-          python3 post.py halus
-          ffmpeg -framerate 30 -i halus/%05d.png -i audio.mp3 -map 0:v -map 1:a -c:v libx264 -crf 18 -pix_fmt yuv420p -c:a aac -b:a 192k -shortest video.mp4
-      - uses: actions/upload-artifact@v4
-        if: inputs.mode == 'video'
+          ../blender/blender -b -P scene.py -- --mode ${{ inputs.mode }} --out "$PWD/hasil"
+
+      - name: Susun video
+        if: ${{ inputs.mode == 'penuh' }}
+        working-directory: kerja
+        run: |
+          ffmpeg -y -framerate 24 -i hasil/frames/f_%04d.png \
+            -c:v libx264 -crf 18 -preset veryfast -pix_fmt yuv420p video_tanpa_suara.mp4
+          if [ -f audio/musik.mp3 ] || [ -f audio/voice.mp3 ]; then
+            INPUTS=""; FILTER=""; N=0
+            if [ -f audio/musik.mp3 ]; then
+              INPUTS="$INPUTS -i audio/musik.mp3"; FILTER="$FILTER[$((N+1)):a]volume=0.35[a$N];"; N=$((N+1))
+            fi
+            if [ -f audio/voice.mp3 ]; then
+              INPUTS="$INPUTS -i audio/voice.mp3"; FILTER="$FILTER[$((N+1)):a]volume=1.0[a$N];"; N=$((N+1))
+            fi
+            MIX=""; for k in $(seq 0 $((N-1))); do MIX="$MIX[a$k]"; done
+            ffmpeg -y -i video_tanpa_suara.mp4 $INPUTS \
+              -filter_complex "${FILTER}${MIX}amix=inputs=$N:duration=longest[a]" \
+              -map 0:v -map "[a]" -c:v copy -c:a aac -t 18 bobo.mp4
+          else
+            cp video_tanpa_suara.mp4 bobo.mp4
+          fi
+
+      - name: Unggah gambar contoh
+        if: ${{ inputs.mode == 'tes' }}
+        uses: actions/upload-artifact@v4
         with:
-          name: video-jadi
-          path: video.mp4
+          name: hasil-tes
+          path: kerja/hasil/*.png
+
+      - name: Unggah video
+        if: ${{ inputs.mode == 'penuh' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: video-bobo
+          path: kerja/bobo.mp4
